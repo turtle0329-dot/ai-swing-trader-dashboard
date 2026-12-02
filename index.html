@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 스윙 트레이더</title>
+<meta name="description" content="AI 점수 기반 미국 주식 스윙 매매 모의투자 현황">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f6f4;
+  --surface-1: #ffffff;
+  --border: #e4e4e0;
+  --grid: #ececea;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --text-tertiary: #8a8a8a;
+  --series-1: #257de0;   /* AI */
+  --series-2: #f47230;   /* SPY */
+  --series-3: #00b894;   /* rules */
+  --spark: #257de0;
+  --spark-ma: #9a9a9a;
+  --pos: #1757ac;        /* diverging: blue arm */
+  --pos-bg: #cce3fd;
+  --neg: #b42f30;        /* diverging: red arm */
+  --neg-bg: #fbd5d5;
+  --mid-bg: #efefef;
+  --good: #0aac23;
+  --warning: #fbb315;
+  --critical: #dc3c3d;
+  --good-text: #006c10;
+  --critical-text: #b42f30;
+  --banner-bg: #fff4d6;
+  --banner-text: #6b4a00;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #111111;
+    --surface-1: #191919;
+    --border: #2c2c2c;
+    --grid: #262626;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --text-tertiary: #7a7a7a;
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --spark: #338ced;
+    --spark-ma: #6e6e6e;
+    --pos: #84b9f3;
+    --pos-bg: #0e3d7e;
+    --neg: #f29a9a;
+    --neg-bg: #6b1f20;
+    --mid-bg: #383838;
+    --good-text: #4cd463;
+    --critical-text: #f08080;
+    --banner-bg: #3a2e0b;
+    --banner-text: #f5d98a;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111111;
+  --surface-1: #191919;
+  --border: #2c2c2c;
+  --grid: #262626;
+  --text-primary: #efefef;
+  --text-secondary: #9c9c9c;
+  --text-tertiary: #7a7a7a;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --spark: #338ced;
+  --spark-ma: #6e6e6e;
+  --pos: #84b9f3;
+  --pos-bg: #0e3d7e;
+  --neg: #f29a9a;
+  --neg-bg: #6b1f20;
+  --mid-bg: #383838;
+  --good-text: #4cd463;
+  --critical-text: #f08080;
+  --banner-bg: #3a2e0b;
+  --banner-text: #f5d98a;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--text-primary);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", Roboto, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.wrap { max-width: 1120px; margin: 0 auto; padding: 24px 16px 64px; }
+header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
+h2 { font-size: 16px; margin: 0 0 12px; }
+.meta { color: var(--text-secondary); font-size: 12px; }
+button.theme {
+  background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border);
+  border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 12px; cursor: pointer;
+}
+.banner { background: var(--banner-bg); color: var(--banner-text); border-radius: 8px; padding: 10px 14px; margin: 16px 0 0; font-size: 13px; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-top: 16px; min-width: 0; }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+.tile .label { color: var(--text-secondary); font-size: 12px; }
+.tile .value { font-size: 26px; font-weight: 650; margin-top: 2px; letter-spacing: -0.01em; }
+.tile .sub { color: var(--text-secondary); font-size: 12px; margin-top: 2px; }
+.progress { height: 6px; background: var(--mid-bg); border-radius: 3px; margin-top: 8px; overflow: hidden; }
+.progress > i { display: block; height: 100%; background: var(--series-1); border-radius: 3px; }
+.check { font-size: 12px; margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
+.ok { color: var(--good-text); } .bad { color: var(--critical-text); } .na { color: var(--text-secondary); }
+.two { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); margin-bottom: 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 2px; border-radius: 1px; display: inline-block; }
+.chart { position: relative; width: 100%; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.axis text { fill: var(--text-tertiary); font-size: 11px; }
+.gridline { stroke: var(--grid); stroke-width: 1; }
+.zero { stroke: var(--text-tertiary); stroke-width: 1; }
+.tip {
+  position: absolute; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.12);
+  white-space: nowrap; display: none; z-index: 2;
+}
+.tip .row { display: flex; align-items: center; gap: 6px; }
+.tip i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; color: var(--text-secondary); font-weight: 500; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+th.sort { cursor: pointer; user-select: none; }
+th.sort:hover { color: var(--text-primary); }
+td { padding: 8px; border-bottom: 1px solid var(--grid); vertical-align: middle; white-space: nowrap; }
+td.num, th.num { text-align: right; white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; white-space: nowrap; background: var(--mid-bg); color: var(--text-primary); }
+.score { display: inline-block; min-width: 30px; text-align: center; padding: 1px 6px; border-radius: 6px; font-weight: 600; font-size: 12px; }
+.score.p { background: var(--pos-bg); color: var(--pos); }
+.score.n { background: var(--neg-bg); color: var(--neg); }
+.score.z { background: var(--mid-bg); color: var(--text-secondary); }
+.status::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: var(--text-tertiary); }
+.status.s-filled::before, .status.s-submitted::before { background: var(--good); }
+.status.s-pending::before { background: var(--warning); }
+.status.s-blocked::before, .status.s-cancelled::before { background: var(--critical); }
+.muted { color: var(--text-secondary); }
+.small { font-size: 12px; }
+.reason { max-width: 420px; white-space: normal; min-width: 240px; }
+a { color: var(--series-1); }
+.held { font-size: 11px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; margin-left: 4px; }
+.empty { color: var(--text-secondary); font-size: 13px; padding: 8px 0; }
+.filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.filters button { background: var(--surface-1); color: var(--text-secondary); border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+.filters button[aria-pressed="true"] { color: var(--text-primary); border-color: var(--text-secondary); }
+footer { color: var(--text-tertiary); font-size: 12px; margin-top: 24px; }
+@media (max-width: 820px) {
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .two { grid-template-columns: 1fr; }
+  .tile .value { font-size: 22px; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>AI 스윙 트레이더</h1>
+      <div class="meta" id="meta">불러오는 중…</div>
+    </div>
+    <button class="theme" id="theme" type="button" aria-label="화면 테마 전환">테마: 자동</button>
+  </header>
+  <div class="banner" id="banner" hidden></div>
+
+  <section class="tiles" id="tiles" aria-label="핵심 지표"></section>
+
+  <section class="card" aria-labelledby="h-perf">
+    <h2 id="h-perf">누적 수익률 비교</h2>
+    <div class="legend" id="legend"></div>
+    <div class="chart" id="perf"></div>
+    <h2 style="margin-top:20px" id="h-dd">고점 대비 하락폭</h2>
+    <div class="chart" id="dd"></div>
+  </section>
+
+  <div class="two">
+    <section class="card" aria-labelledby="h-orders">
+      <h2 id="h-orders">오늘의 거래</h2>
+      <div class="scroll" id="orders"></div>
+    </section>
+    <section class="card" aria-labelledby="h-hold">
+      <h2 id="h-hold">보유 종목</h2>
+      <div class="scroll" id="holdings"></div>
+    </section>
+  </div>
+
+  <section class="card" aria-labelledby="h-trend">
+    <h2 id="h-trend">종목별 추세</h2>
+    <div class="filters" id="trend-filters"></div>
+    <div class="scroll" id="trends"></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-scores">
+    <h2 id="h-scores">AI 점수 이력</h2>
+    <div class="scroll" id="scores"></div>
+  </section>
+
+  <footer id="footer">금액과 수량은 공개하지 않습니다. 수익률은 같은 가상 자본에서 시작한 세 포트폴리오를 비교한 값입니다. 투자 권유가 아닙니다.</footer>
+</div>
+
+<script>
+"use strict";
+const NAMES = { ai: "AI 포트폴리오", baseline_spy: "SPY 보유", baseline_rules: "가격 규칙(AI 없음)" };
+const COLORS = { ai: "--series-1", baseline_spy: "--series-2", baseline_rules: "--series-3" };
+const ORDER = ["ai", "baseline_spy", "baseline_rules"];
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const $ = (id) => document.getElementById(id);
+const pct = (v, d = 1) => (v == null || isNaN(v)) ? "–" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d) + "%";
+const el = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v; else if (k === "text") e.textContent = v; else e.setAttribute(k, v);
+  }
+  for (const k of kids) if (k != null) e.append(k);
+  return e;
+};
+const SVG = "http://www.w3.org/2000/svg";
+const s = (tag, attrs = {}) => { const e = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
+
+/* theme toggle: auto -> light -> dark */
+(function theme() {
+  const btn = $("theme");
+  const labels = { auto: "테마: 자동", light: "테마: 밝게", dark: "테마: 어둡게" };
+  let mode = "auto";
+  try { mode = localStorage.getItem("theme") || "auto"; } catch (e) {}
+  const apply = () => {
+    if (mode === "auto") document.documentElement.removeAttribute("data-theme");
+    else document.documentElement.setAttribute("data-theme", mode);
+    btn.textContent = labels[mode];
+  };
+  btn.addEventListener("click", () => {
+    mode = mode === "auto" ? "light" : mode === "light" ? "dark" : "auto";
+    try { localStorage.setItem("theme", mode); } catch (e) {}
+    apply(); if (window.__data) renderCharts(window.__data);
+  });
+  apply();
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => window.__data && renderCharts(window.__data));
+})();
+
+function scoreBadge(v) {
+  if (v == null) return el("span", { class: "muted", text: "–" });
+  const cls = v > 0 ? "p" : v < 0 ? "n" : "z";
+  return el("span", { class: "score " + cls, text: (v > 0 ? "+" : "") + v, title: "AI 점수 " + v });
+}
+
+/* ---------- tiles ---------- */
+function renderTiles(d) {
+  const t = $("tiles"); t.textContent = "";
+  const p = d.performance || {}, v = d.validation || {};
+  const ai = p.ai || {}, spy = p.baseline_spy || {};
+  const tile = (label, value, sub, extra) => el("div", { class: "tile" },
+    el("div", { class: "label", text: label }), el("div", { class: "value", text: value }),
+    sub ? el("div", { class: "sub", text: sub }) : null, extra || null);
+  t.append(tile("AI 누적 수익률", pct(ai.return_pct, 2), "SPY " + pct(spy.return_pct, 2)));
+  const ex = v.excess_vs_spy_pct;
+  t.append(tile("SPY 대비 초과 수익", pct(ex, 2), ex > 0 ? "목표 충족 중" : "목표: SPY보다 높게"));
+  t.append(tile("AI 최대 하락폭", pct(ai.max_drawdown_pct, 1), "한도 −" + (v.max_drawdown_pct || 15) + "%"));
+  const dayRatio = Math.min(1, (v.days || 0) / (v.min_days || 90));
+  const ordRatio = Math.min(1, (v.orders || 0) / (v.min_orders || 30));
+  const checks = el("div", { class: "check" },
+    line(v.days >= v.min_days, `기간 ${v.days || 0}/${v.min_days}일`),
+    line(v.orders >= v.min_orders, `체결 ${v.orders || 0}/${v.min_orders}건`),
+    line(ex > 0, "SPY 초과"),
+    line(Math.abs(ai.max_drawdown_pct || 0) <= (v.max_drawdown_pct || 15), "하락폭 한도 이내"));
+  const prog = el("div", { class: "progress", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100",
+    "aria-valuenow": String(Math.round(Math.min(dayRatio, ordRatio) * 100)), "aria-label": "실전 전환 검증 진행률" },
+    el("i", { style: `width:${Math.round(Math.min(dayRatio, ordRatio) * 100)}%` }));
+  t.append(tile("실전 전환 검증", Math.round(Math.min(dayRatio, ordRatio) * 100) + "%", null, el("div", {}, prog, checks)));
+  function line(ok, text) { return el("span", { class: ok ? "ok" : "na", text: (ok ? "✓ " : "○ ") + text }); }
+}
+
+/* ---------- line chart with crosshair ---------- */
+function lineChart(host, seriesMap, key, opts) {
+  host.textContent = "";
+  const names = ORDER.filter((n) => seriesMap[n] && seriesMap[n].series.length);
+  if (!names.length) { host.append(el("div", { class: "empty", text: "아직 기록이 없습니다." })); return; }
+  const W = Math.max(320, host.clientWidth || 800), H = opts.height, m = { t: 10, r: 120, b: 24, l: 48 };
+  if (W < 560) m.r = 12;
+  const dates = Array.from(new Set(names.flatMap((n) => seriesMap[n].series.map((p) => p.d)))).sort();
+  const vals = names.flatMap((n) => seriesMap[n].series.map((p) => p[key]));
+  let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+  const pad = (hi - lo) * 0.1 || 1; lo -= opts.clampTop ? pad : pad; hi = opts.clampTop ? Math.max(0, hi) + pad * 0.3 : hi + pad;
+  const x = (i) => m.l + (dates.length === 1 ? 0 : (i / (dates.length - 1)) * (W - m.l - m.r));
+  const y = (v) => m.t + (1 - (v - lo) / (hi - lo)) * (H - m.t - m.b);
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": opts.label });
+  const ticks = niceTicks(lo, hi, 4);
+  const g = s("g", { class: "axis" });
+  for (const tv of ticks) {
+    g.append(s("line", { x1: m.l, x2: W - m.r, y1: y(tv), y2: y(tv), class: tv === 0 ? "zero" : "gridline" }));
+    const tx = s("text", { x: m.l - 8, y: y(tv) + 4, "text-anchor": "end" }); tx.textContent = pct(tv, Math.abs(hi - lo) < 4 ? 1 : 0); g.append(tx);
+  }
+  const step = Math.max(1, Math.ceil(dates.length / (W < 560 ? 3 : 6)));
+  dates.forEach((d, i) => { if (i % step === 0 || i === dates.length - 1) {
+    const tx = s("text", { x: x(i), y: H - 6, "text-anchor": i === 0 ? "start" : i === dates.length - 1 ? "end" : "middle" });
+    tx.textContent = d.slice(5).replace("-", "/"); g.append(tx); } });
+  svg.append(g);
+  const idx = Object.fromEntries(dates.map((d, i) => [d, i]));
+  const ends = [];
+  for (const n of names) {
+    const pts = seriesMap[n].series;
+    const dAttr = pts.map((p, i) => `${i ? "L" : "M"}${x(idx[p.d]).toFixed(1)},${y(p[key]).toFixed(1)}`).join("");
+    svg.append(s("path", { d: dAttr, fill: "none", stroke: css(COLORS[n]), "stroke-width": n === "ai" ? 2.5 : 2,
+      "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    const last = pts[pts.length - 1];
+    ends.push({ n, x: x(idx[last.d]), y: y(last[key]), v: last[key] });
+  }
+  if (W >= 560 && opts.directLabels) {   /* direct labels at line ends, nudged apart */
+    ends.sort((a, b) => a.y - b.y);
+    for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 16) ends[i].y = ends[i - 1].y + 16;
+    for (const e of ends) {
+      const tx = s("text", { x: e.x + 8, y: e.y + 4, fill: css("--text-primary"), "font-size": "12" });
+      tx.textContent = `${NAMES[e.n].split("(")[0].trim()} ${pct(e.v, 1)}`; svg.append(tx);
+    }
+  }
+  const cross = s("line", { y1: m.t, y2: H - m.b, stroke: css("--text-tertiary"), "stroke-width": 1, "stroke-dasharray": "3 3", visibility: "hidden" });
+  svg.append(cross);
+  const dots = names.map((n) => { const c = s("circle", { r: 4, fill: css(COLORS[n]), stroke: css("--surface-1"), "stroke-width": 2, visibility: "hidden" }); svg.append(c); return c; });
+  const hit = s("rect", { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: "transparent" });
+  svg.append(hit);
+  const tip = el("div", { class: "tip" });
+  host.append(svg, tip);
+  const move = (clientX) => {
+    const r = svg.getBoundingClientRect(), sx = (clientX - r.left) * (W / r.width);
+    const i = Math.max(0, Math.min(dates.length - 1, Math.round((sx - m.l) / ((W - m.l - m.r) / Math.max(1, dates.length - 1)))));
+    const d = dates[i]; cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+    tip.textContent = ""; tip.append(el("div", { class: "muted", text: d }));
+    names.forEach((n, k) => {
+      const p = seriesMap[n].series.find((q) => q.d === d);
+      if (p) { dots[k].setAttribute("cx", x(i)); dots[k].setAttribute("cy", y(p[key])); dots[k].setAttribute("visibility", "visible"); }
+      else dots[k].setAttribute("visibility", "hidden");
+      tip.append(el("div", { class: "row" }, el("i", { style: `background:${css(COLORS[n])}` }), NAMES[n] + "  ", el("b", { text: p ? pct(p[key], 2) : "–" })));
+    });
+    tip.style.display = "block";
+    const px = (x(i) / W) * r.width, tw = tip.offsetWidth;
+    tip.style.left = Math.min(r.width - tw, Math.max(0, px + 12 + tw > r.width ? px - tw - 12 : px + 12)) + "px";
+    tip.style.top = "8px";
+  };
+  const hide = () => { cross.setAttribute("visibility", "hidden"); dots.forEach((c) => c.setAttribute("visibility", "hidden")); tip.style.display = "none"; };
+  hit.addEventListener("pointermove", (e) => move(e.clientX));
+  hit.addEventListener("pointerdown", (e) => move(e.clientX));
+  hit.addEventListener("pointerleave", hide);
+}
+function niceTicks(lo, hi, n) {
+  const span = hi - lo, raw = span / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((st) => span / st <= n) || mag * 10;
+  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(6));
+  return out;
+}
+
+/* ---------- sparkline ---------- */
+function spark(closes, ma) {
+  const W = 120, H = 32, vals = closes.concat(ma.filter((v) => v != null));
+  const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+  const x = (i) => 2 + (i / (closes.length - 1)) * (W - 4), y = (v) => 3 + (1 - (v - lo) / span) * (H - 6);
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": "최근 60일 종가와 50일 이동평균" });
+  const maPts = ma.map((v, i) => v == null ? null : `${x(i).toFixed(1)},${y(v).toFixed(1)}`).filter(Boolean);
+  if (maPts.length > 1) svg.append(s("polyline", { points: maPts.join(" "), fill: "none", stroke: css("--spark-ma"), "stroke-width": 1.25, "stroke-dasharray": "3 2" }));
+  svg.append(s("polyline", { points: closes.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" "), fill: "none", stroke: css("--spark"), "stroke-width": 1.75, "stroke-linejoin": "round" }));
+  svg.append(s("circle", { cx: x(closes.length - 1), cy: y(closes[closes.length - 1]), r: 2.5, fill: css("--spark") }));
+  return svg;
+}
+
+/* ---------- tables ---------- */
+function table(cols, rows, opts = {}) {
+  if (!rows.length) return el("div", { class: "empty", text: opts.empty || "없음" });
+  const tb = el("table");
+  const thead = el("thead"), tr = el("tr");
+  let sortKey = opts.sortKey, dir = opts.dir || -1;
+  cols.forEach((c) => {
+    const th = el("th", { class: (c.num ? "num " : "") + (c.sort ? "sort" : ""), text: c.title, scope: "col" });
+    if (c.sort) {
+      th.tabIndex = 0;
+      const go = () => { dir = sortKey === c.sort ? -dir : -1; sortKey = c.sort; body(); };
+      th.addEventListener("click", go); th.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), go()));
+    }
+    tr.append(th);
+  });
+  thead.append(tr); tb.append(thead);
+  const tbody = el("tbody"); tb.append(tbody);
+  function body() {
+    tbody.textContent = "";
+    const rs = sortKey ? rows.slice().sort((a, b) => ((a[sortKey] ?? -1e9) > (b[sortKey] ?? -1e9) ? 1 : -1) * dir) : rows;
+    for (const r of rs) { const row = el("tr"); cols.forEach((c) => row.append(el("td", { class: (c.num ? "num " : "") + (c.cls || "") }, c.render(r)))); tbody.append(row); }
+  }
+  body();
+  return tb;
+}
+const statusLabel = (o) => {
+  if (o.blocked) return ["blocked", "안전규칙 차단"];
+  if (o.status === "filled") return ["filled", "체결"];
+  if (o.status === "partial") return ["filled", "부분 체결"];
+  if (o.status === "submitted" || o.status === "submitting") return ["submitted", "접수됨"];
+  if (o.status === "cancelled") return ["cancelled", o.approval === "rejected" ? "거부됨" : o.approval === "expired" ? "만료" : "미체결·취소"];
+  if (o.approval === "pending") return ["pending", "승인 대기"];
+  if (o.approval === "approved" || o.approval === "auto") return ["submitted", o.approval === "auto" ? "자동 승인" : "승인됨"];
+  return ["", o.status];
+};
+
+function renderTables(d) {
+  const orders = (d.orders || []).map((o) => ({ ...o }));
+  $("orders").textContent = "";
+  if (d.orders_trade_date) $("h-orders").textContent = `오늘의 거래 · ${d.orders_trade_date}`;
+  $("orders").append(table([
+    { title: "구분", render: (o) => el("span", { class: "pill", text: (o.side === "buy" ? "매수" : "매도") + (o.stop_loss ? " · 손절" : "") }) },
+    { title: "종목", render: (o) => el("b", { text: o.ticker }) },
+    { title: "지정가", num: true, render: (o) => "$" + Number(o.limit).toFixed(2) },
+    { title: "체결가", num: true, render: (o) => o.fill ? "$" + Number(o.fill).toFixed(2) : "–" },
+    { title: "상태", render: (o) => { const [c, t] = statusLabel(o); return el("span", { class: "status s-" + c, text: t }); } },
+    { title: "사유", cls: "small muted", render: (o) => o.blocked ? "차단: " + o.blocked : o.reason },
+  ], orders, { empty: "오늘 주문이 없습니다." }));
+
+  $("holdings").textContent = "";
+  $("holdings").append(table([
+    { title: "종목", render: (h) => el("b", { text: h.ticker }) },
+    { title: "수익률", num: true, sort: "ret_pct", render: (h) => el("span", { class: h.ret_pct >= 0 ? "ok" : "bad", text: pct(h.ret_pct, 1) }) },
+    { title: "보유", num: true, sort: "days", render: (h) => h.days + "일" },
+  ], d.holdings || [], { empty: "보유 종목이 없습니다." }));
+
+  const tr = d.trends || [];
+  const fl = $("trend-filters"); fl.textContent = "";
+  let filter = "all";
+  const opts = [["all", "전체"], ["above", "50일선 위"], ["below", "50일선 아래"], ["held", "보유 중"], ["scored", "AI 점수 있음"]];
+  const draw = () => {
+    const rows = tr.filter((r) => filter === "all" || (filter === "above" && r.vs_ma50_pct > 0) || (filter === "below" && r.vs_ma50_pct <= 0)
+      || (filter === "held" && r.held) || (filter === "scored" && r.score != null));
+    $("trends").textContent = "";
+    $("trends").append(table([
+      { title: "종목", sort: "ticker", render: (r) => el("span", {}, el("b", { text: r.ticker }), r.held ? el("span", { class: "held", text: "보유" }) : null) },
+      { title: "최근 60일 (점선: 50일선)", render: (r) => spark(r.spark, r.spark_ma || []) },
+      { title: "종가", num: true, sort: "close", render: (r) => "$" + r.close.toFixed(2) },
+      { title: "50일선 대비", num: true, sort: "vs_ma50_pct", render: (r) => el("span", { class: r.vs_ma50_pct > 0 ? "ok" : "bad", text: (r.vs_ma50_pct > 0 ? "▲ " : "▼ ") + pct(r.vs_ma50_pct) }) },
+      { title: "20일", num: true, sort: "return_20d_pct", render: (r) => pct(r.return_20d_pct) },
+      { title: "60일", num: true, sort: "return_60d_pct", render: (r) => pct(r.return_60d_pct) },
+      { title: "거래량 배수", num: true, sort: "volume_vs_20d_avg", render: (r) => r.volume_vs_20d_avg.toFixed(2) + "×" },
+      { title: "AI 점수", num: true, sort: "score", render: (r) => scoreBadge(r.score) },
+    ], rows, { sortKey: "vs_ma50_pct", dir: -1, empty: "조건에 맞는 종목이 없습니다." }));
+  };
+  opts.forEach(([k, label]) => {
+    const b = el("button", { type: "button", text: label, "aria-pressed": String(k === filter) });
+    b.addEventListener("click", () => { filter = k; fl.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); draw(); });
+    fl.append(b);
+  });
+  draw();
+
+  $("scores").textContent = "";
+  $("scores").append(table([
+    { title: "날짜", sort: "d", render: (r) => r.d },
+    { title: "종목", sort: "ticker", render: (r) => el("b", { text: r.ticker }) },
+    { title: "점수", num: true, sort: "score", render: (r) => r.valid ? scoreBadge(r.score) : el("span", { class: "pill", text: "무효" }) },
+    { title: "확신도", render: (r) => ({ low: "낮음", medium: "중간", high: "높음" })[r.confidence] || "–" },
+    { title: "근거", cls: "reason", render: (r) => {
+        if (!r.valid) return el("span", { class: "muted small", text: "무효 처리: " + (r.invalid_reason || "") });
+        const box = el("div", {}, el("div", { text: r.rationale }));
+        if (r.risk) box.append(el("div", { class: "muted small", text: "위험: " + r.risk }));
+        const links = (r.sources || []).filter((u) => /^https:\/\/www\.sec\.gov\//.test(u));
+        if (links.length) { const ln = el("div", { class: "small" }); links.forEach((u, i) => ln.append(i ? " · " : "", el("a", { href: u, target: "_blank", rel: "noopener", text: "공시 " + (i + 1) }))); box.append(ln); }
+        return box;
+      } },
+  ], d.scores || [], { sortKey: "d", dir: -1, empty: "아직 AI 점수가 없습니다." }));
+}
+
+function renderCharts(d) {
+  const lg = $("legend"); lg.textContent = "";
+  ORDER.forEach((n) => d.performance && d.performance[n] && lg.append(el("span", {}, el("i", { style: `background:${css(COLORS[n])}` }), NAMES[n])));
+  lineChart($("perf"), d.performance || {}, "ret", { height: 260, label: "세 포트폴리오의 누적 수익률 추이", directLabels: true });
+  lineChart($("dd"), d.performance || {}, "dd", { height: 140, label: "세 포트폴리오의 고점 대비 하락폭 추이", clampTop: true });
+}
+
+let resizeT;
+window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => window.__data && renderCharts(window.__data), 150); });
+
+fetch("data.json", { cache: "no-store" })
+  .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then((d) => {
+    window.__data = d;
+    const v = d.versions || {};
+    $("meta").textContent = `업데이트 ${d.generated_at.replace("T", " ")} · 모의투자 · 전략 v${v.strategy} · 프롬프트 v${v.prompt}` + (v.model ? ` · ${v.model}` : "");
+    if (d.sample) { $("banner").hidden = false; $("banner").textContent = "예시 데이터입니다. 서버에서 첫 실행이 끝나면 실제 기록으로 바뀝니다."; }
+    renderTiles(d); renderCharts(d); renderTables(d);
+  })
+  .catch((e) => { $("meta").textContent = "데이터를 불러오지 못했습니다 (" + e.message + ")"; });
+</script>
+</body>
+</html>
